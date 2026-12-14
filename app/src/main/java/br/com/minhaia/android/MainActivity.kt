@@ -104,6 +104,25 @@ private fun MinhaIAApp(
     var localConversation by remember { mutableStateOf<Conversation?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val savedModel = File(context.filesDir, "gemma3-1b-it-int4.litertlm")
+        if (savedModel.exists() && savedModel.length() > 100_000_000L) {
+            busy = true
+            info = "Carregando o modelo local salvo neste aparelho..."
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    val engine = Engine(EngineConfig(modelPath = savedModel.absolutePath, backend = Backend.CPU()))
+                    engine.initialize()
+                    Pair(engine, engine.createConversation())
+                }
+                localEngine = loaded.first
+                localConversation = loaded.second
+                info = "IA local pronta. Você pode conversar sem chave de API e sem internet."
+            } catch (e: Exception) {
+                info = "O modelo salvo não pôde ser iniciado: ${e.message ?: "verifique a memória disponível"}"
+            } finally { busy = false }
+        }
+    }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
