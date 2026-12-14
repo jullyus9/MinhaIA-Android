@@ -121,9 +121,14 @@ private fun MinhaIAApp(
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) scope.launch { sendMessage(spoken) }
+            if (spoken.isNotBlank()) {
+                input = spoken
+                info = "Voz convertida em texto. Confira e toque em Enviar."
+            } else {
+                info = "Nenhuma fala foi identificada. Tente novamente em um local mais silencioso."
+            }
         } else {
-            info = "Não foi possível reconhecer o áudio. Tente novamente."
+            info = "A gravação foi cancelada ou não foi reconhecida. Toque no microfone para tentar novamente."
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -131,8 +136,9 @@ private fun MinhaIAApp(
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale com a MinhaIA")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale sua mensagem e confirme para enviar")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
             runCatching { speechLauncher.launch(intent) }.onFailure { info = "Reconhecimento de voz indisponível neste aparelho." }
         } else info = "Permita o acesso ao microfone para enviar mensagens por voz."
@@ -190,8 +196,20 @@ private fun MinhaIAApp(
             IconButton(onClick = { permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO) }, enabled = !busy, modifier = Modifier.size(46.dp).background(Color(0xFF203A58), CircleShape)) {
                 Icon(Icons.Default.Mic, contentDescription = "Enviar mensagem por voz", tint = Pale)
             }
-            IconButton(onClick = { scope.launch { sendMessage() } }, enabled = input.isNotBlank() && !busy, modifier = Modifier.size(46.dp).background(if (input.isNotBlank() && !busy) Blue else Color(0xFF33465D), CircleShape)) {
-                Icon(Icons.Default.ArrowUpward, contentDescription = "Enviar", tint = Color.White)
+            Button(
+                onClick = { scope.launch { sendMessage() } },
+                enabled = input.isNotBlank() && !busy,
+                modifier = Modifier.height(46.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Blue,
+                    disabledContainerColor = Color(0xFF33465D)
+                )
+            ) {
+                Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = Color.White)
+                Spacer(Modifier.width(5.dp))
+                Text("Enviar", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         }
         Text("As respostas podem conter erros. Confira informações importantes.", Modifier.fillMaxWidth().background(Panel).padding(bottom = 8.dp), color = Muted, fontSize = 10.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
