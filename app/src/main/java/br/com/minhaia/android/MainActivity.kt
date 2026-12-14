@@ -103,7 +103,8 @@ private fun MinhaIAApp(
             settingsOpen = true
             return
         }
-        val updated = messages + ChatMessage("user", prompt)
+        val previousMessages = messages
+        val updated = previousMessages + ChatMessage("user", prompt)
         messages = updated
         saveHistory(updated)
         input = ""
@@ -114,7 +115,11 @@ private fun MinhaIAApp(
             messages = updated + ChatMessage("assistant", answer)
             saveHistory(messages)
         } catch (e: Exception) {
-            info = "Não foi possível obter resposta: ${e.message ?: "verifique sua conexão e configurações"}"
+            // Preserve the prompt so the user can correct settings or retry without retyping.
+            messages = previousMessages
+            saveHistory(previousMessages)
+            input = prompt
+            info = "Falha ao consultar a IA: ${e.message ?: "verifique endpoint, modelo, chave de API e internet"}. Sua mensagem foi preservada; corrija e toque em Enviar novamente."
         } finally { busy = false }
     }
 
