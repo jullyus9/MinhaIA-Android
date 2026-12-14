@@ -127,26 +127,23 @@ private fun MinhaIAApp(
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (spoken.isNotBlank()) {
-                info = "Voz convertida em texto. Enviando sua mensagem..."
-                scope.launch { sendMessage(spoken) }
+                input = if (input.isBlank()) spoken else input.trimEnd() + " " + spoken
+                info = "Texto reconhecido. Confira a mensagem e toque em Enviar."
             } else {
                 info = "Nenhuma fala foi identificada. Tente novamente em um local mais silencioso."
             }
         } else {
-            info = "A gravação foi cancelada ou não foi reconhecida. Toque no microfone para tentar novamente."
+            info = "Reconhecimento cancelado. Toque no microfone para tentar novamente."
         }
     }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale sua mensagem para enviar automaticamente")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            }
-            runCatching { speechLauncher.launch(intent) }.onFailure { info = "Reconhecimento de voz indisponível neste aparelho." }
-        } else info = "Permita o acesso ao microfone para enviar mensagens por voz."
+    val speechIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale sua mensagem")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
     }
 
     LaunchedEffect(messages.size, busy) {
@@ -198,8 +195,15 @@ private fun MinhaIAApp(
                 BasicTextField(value = input, onValueChange = { input = it }, modifier = Modifier.fillMaxWidth(), enabled = !busy, textStyle = androidx.compose.ui.text.TextStyle(color = Pale, fontSize = 15.sp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { scope.launch { sendMessage() } }), maxLines = 5)
             }
             Spacer(Modifier.width(4.dp))
-            IconButton(onClick = { permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO) }, enabled = !busy, modifier = Modifier.size(46.dp).background(Color(0xFF203A58), CircleShape)) {
-                Icon(Icons.Default.Mic, contentDescription = "Enviar mensagem por voz", tint = Pale)
+            IconButton(
+                onClick = {
+                    runCatching { speechLauncher.launch(speechIntent) }
+                        .onFailure { info = "Reconhecimento de voz indisponível neste aparelho. Verifique se há um serviço de voz instalado." }
+                },
+                enabled = !busy,
+                modifier = Modifier.size(46.dp).background(Color(0xFF203A58), CircleShape)
+            ) {
+                Icon(Icons.Default.Mic, contentDescription = "Ditar mensagem", tint = Pale)
             }
             Button(
                 onClick = { scope.launch { sendMessage() } },
