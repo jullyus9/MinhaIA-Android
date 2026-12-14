@@ -127,8 +127,8 @@ private fun MinhaIAApp(
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (spoken.isNotBlank()) {
-                input = spoken
-                info = "Voz convertida em texto. Confira e toque em Enviar."
+                info = "Voz convertida em texto. Enviando sua mensagem..."
+                scope.launch { sendMessage(spoken) }
             } else {
                 info = "Nenhuma fala foi identificada. Tente novamente em um local mais silencioso."
             }
@@ -142,7 +142,7 @@ private fun MinhaIAApp(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale sua mensagem e confirme para enviar")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale sua mensagem para enviar automaticamente")
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
             runCatching { speechLauncher.launch(intent) }.onFailure { info = "Reconhecimento de voz indisponível neste aparelho." }
