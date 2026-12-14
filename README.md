@@ -1,21 +1,23 @@
-# MinhaIA Android
+# MinhaIA Android 1.1
 
 Aplicativo Android leve de assistente de IA, desenvolvido em Kotlin e Jetpack Compose.
 
-## Recursos da versão 1.0
+## Recursos da versão 1.1
 - Interface azul e preta, adaptada para celular.
 - Conversas com histórico local.
-- Integração com APIs compatíveis com o formato OpenAI Chat Completions.
+- Integração com APIs compatíveis com OpenAI Chat Completions.
 - Endpoint, modelo e chave configuráveis no próprio aplicativo.
+- **Entrada por voz em português (pt-BR):** toque no microfone, fale e a mensagem transcrita é enviada à IA.
+- Solicitação de permissão do microfone somente quando o usuário toca no botão.
 - Compilação automática do APK pelo GitHub Actions.
 
 ## Como usar
 1. Instale o APK gerado pelo workflow **Build MinhaIA Android**.
 2. Abra Configurações dentro do app.
 3. Informe um endpoint HTTPS compatível, o identificador do modelo e sua chave de API.
-4. Salve e comece uma conversa.
+4. Salve. Toque no microfone, permita o acesso e fale sua mensagem.
 
-A chave de API é armazenada nas preferências privadas do aplicativo neste aparelho. Não coloque chaves em arquivos do repositório nem compartilhe o APK com uma chave pessoal embutida.
+O reconhecimento usa o serviço de fala disponível no Android/aparelho e pode exigir conexão ou um serviço de reconhecimento instalado. A chave de API é armazenada nas preferências privadas do aplicativo neste aparelho. Não coloque chaves em arquivos do repositório nem compartilhe o APK com uma chave pessoal embutida.
 
 ## Compilar
 Com JDK 17, Android SDK e Gradle 8.9 ou compatível:
