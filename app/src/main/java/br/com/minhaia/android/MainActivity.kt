@@ -1,6 +1,7 @@
 package br.com.minhaia.android
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,12 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collect
+import java.io.File
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Conversation
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -92,15 +100,41 @@ private fun MinhaIAApp(
     var busy by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf("") }
+    var localEngine by remember { mutableStateOf<Engine?>(null) }
+    var localConversation by remember { mutableStateOf<Conversation?>(null) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                info = "Importando e preparando o modelo local. Isso pode levar alguns minutos..."
+                try {
+                    val loaded = withContext(Dispatchers.IO) {
+                        val modelFile = File(context.filesDir, "gemma3-1b-it-int4.litertlm")
+                        context.contentResolver.openInputStream(uri)?.use { source ->
+                            modelFile.outputStream().use { destination -> source.copyTo(destination) }
+                        } ?: error("Não foi possível abrir o arquivo selecionado.")
+                        val engine = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU()))
+                        engine.initialize()
+                        Pair(engine, engine.createConversation())
+                    }
+                    localEngine = loaded.first
+                    localConversation = loaded.second
+                    info = "IA local pronta. Agora você pode conversar sem chave de API e sem internet."
+                } catch (e: Exception) {
+                    info = "Não foi possível carregar o modelo: ${e.message ?: "arquivo incompatível ou memória insuficiente"}"
+                } finally { busy = false }
+            }
+        }
+    }
     val listState = rememberLazyListState()
 
     suspend fun sendMessage(overrideText: String? = null) {
         val prompt = (overrideText ?: input).trim()
         if (prompt.isEmpty() || busy) return
-        if (apiKey.isBlank()) {
-            info = "Configure sua chave de API nas configurações para conversar com a IA."
-            settingsOpen = true
+        if (localConversation == null && apiKey.isBlank()) {
+            info = "Para usar sem chave, baixe o Gemma 3 1B e toque em Importar modelo. Se preferir, configure uma API nas configurações."
             return
         }
         val previousMessages = messages
@@ -111,7 +145,15 @@ private fun MinhaIAApp(
         busy = true
         info = ""
         try {
-            val answer = withContext(Dispatchers.IO) { requestAI(endpoint, model, apiKey, updated) }
+            val answer = if (localConversation != null) {
+                withContext(Dispatchers.IO) {
+                    val output = StringBuilder()
+                    localConversation!!.sendMessageAsync(prompt).collect { chunk -> output.append(chunk.toString()) }
+                    output.toString().trim().ifBlank { "Não consegui gerar uma resposta. Tente novamente." }
+                }
+            } else {
+                withContext(Dispatchers.IO) { requestAI(endpoint, model, apiKey, updated) }
+            }
             messages = updated + ChatMessage("assistant", answer)
             saveHistory(messages)
         } catch (e: Exception) {
@@ -155,9 +197,26 @@ private fun MinhaIAApp(
             IconButton(onClick = { messages = emptyList(); saveHistory(messages); info = "" }) { Icon(Icons.Default.Add, contentDescription = "Nova conversa", tint = Pale) }
             Column(Modifier.weight(1f)) {
                 Text("MinhaIA", color = Pale, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Seu assistente inteligente", color = Muted, fontSize = 11.sp)
+                Text(if (localConversation != null) "IA local • funciona offline" else "Assistente com IA local", color = Muted, fontSize = 11.sp)
             }
             IconButton(onClick = { settingsOpen = true }) { Icon(Icons.Default.Settings, contentDescription = "Configurações", tint = Pale) }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().background(Navy).padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(
+                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/litert-community/Gemma3-1B-IT"))) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+            ) { Text("Baixar modelo (584 MB)", fontSize = 11.sp) }
+            OutlinedButton(
+                onClick = { modelPicker.launch(arrayOf("*/*")) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+            ) { Text(if (localConversation == null) "Importar modelo" else "Modelo pronto", fontSize = 11.sp) }
         }
 
         if (messages.isEmpty()) {
